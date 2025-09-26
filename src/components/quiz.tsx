@@ -28,6 +28,7 @@ import {
   XCircle,
   BrainCircuit,
   LoaderCircle,
+  Check,
 } from "lucide-react";
 import type { AdaptiveQuizDifficultyOutput } from "@/ai/flows/adaptive-quiz-difficulty";
 import { cn } from "@/lib/utils";
@@ -79,6 +80,32 @@ export function Quiz() {
     }
 
     const isCorrect = selectedAnswer === currentQuestion.correctAnswer;
+
+    if (isCorrect) {
+      toast({
+        title: (
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="text-green-500" />
+            <span className="font-bold text-green-500">Correct!</span>
+          </div>
+        ) as any,
+        duration: 2000,
+      });
+    } else {
+      toast({
+        title: (
+           <div className="flex items-center gap-2">
+            <XCircle className="text-red-500" />
+            <span className="font-bold text-red-500">Try Again!</span>
+          </div>
+        ) as any,
+        description: "That was not the correct answer.",
+        variant: "destructive",
+        duration: 2000,
+      });
+      return; // Stop incorrect answers from advancing
+    }
+
     setUserAnswers((prev) => [
       ...prev,
       { questionId: currentQuestion.id, answer: selectedAnswer, isCorrect },
