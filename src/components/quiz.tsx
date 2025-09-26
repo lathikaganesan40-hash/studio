@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect, useCallback } from "react";
@@ -34,6 +35,7 @@ import type { AdaptiveQuizDifficultyOutput } from "@/ai/flows/adaptive-quiz-diff
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
+import { CorrectAnswerAnimation } from "./correct-answer-animation";
 
 type UserAnswer = {
   questionId: number;
@@ -54,6 +56,7 @@ export function Quiz() {
   const [suggestedDifficulty, setSuggestedDifficulty] =
     useState<AdaptiveQuizDifficultyOutput | null>(null);
   const [isLoadingDifficulty, setIsLoadingDifficulty] = useState(false);
+  const [showCorrectAnimation, setShowCorrectAnimation] = useState(false);
   const { toast } = useToast();
 
   const currentQuestion = useMemo(
@@ -82,15 +85,8 @@ export function Quiz() {
     const isCorrect = selectedAnswer === currentQuestion.correctAnswer;
 
     if (isCorrect) {
-      toast({
-        title: (
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="text-green-500" />
-            <span className="font-bold text-green-500">Correct!</span>
-          </div>
-        ) as any,
-        duration: 2000,
-      });
+      setShowCorrectAnimation(true);
+      setTimeout(() => setShowCorrectAnimation(false), 2000); // Hide after 2 seconds
     } else {
       toast({
         title: (
@@ -112,11 +108,13 @@ export function Quiz() {
     ]);
     setSelectedAnswer(null);
 
-    if (currentQuestionIndex < activeQuestions.length - 1) {
-      setCurrentQuestionIndex((prev) => prev + 1);
-    } else {
-      setIsFinished(true);
-    }
+    setTimeout(() => {
+        if (currentQuestionIndex < activeQuestions.length - 1) {
+            setCurrentQuestionIndex((prev) => prev + 1);
+        } else {
+            setIsFinished(true);
+        }
+    }, 500); // Delay moving to next question to allow animation/toast to be seen
   };
 
   const resetQuizState = useCallback(() => {
@@ -342,43 +340,48 @@ export function Quiz() {
   }
 
   return (
-    <Card key={currentQuestion.id} className="w-full animate-in fade-in-50 duration-500">
-      <CardHeader>
-        <div className="flex justify-between items-center mb-2">
-          <CardDescription>
-            Question {currentQuestionIndex + 1} of {activeQuestions.length}
-          </CardDescription>
-        </div>
-        <Progress value={progress} className="h-2" />
-        <CardTitle className="pt-4 text-xl font-headline">
-          {currentQuestion.question}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="pt-2">
-        <div className="space-y-3">
-          {currentQuestion.options.map((option) => (
-            <Button
-              key={option}
-              variant={selectedAnswer === option ? "default" : "outline"}
-              className={cn(
-                "w-full justify-start h-auto py-3 text-left whitespace-normal",
-                selectedAnswer === option && "bg-primary text-primary-foreground"
-              )}
-              onClick={() => setSelectedAnswer(option)}
-            >
-              {option}
-            </Button>
-          ))}
-        </div>
-      </CardContent>
-      <CardFooter className="flex justify-end mt-2">
-        <Button onClick={handleNextQuestion} size="lg" className="bg-accent hover:bg-accent/90 text-accent-foreground">
-          {currentQuestionIndex < activeQuestions.length - 1
-            ? "Next Question"
-            : "Finish Quiz"}
-          <ArrowRight />
-        </Button>
-      </CardFooter>
-    </Card>
+    <>
+      {showCorrectAnimation && <CorrectAnswerAnimation />}
+      <Card key={currentQuestion.id} className="w-full animate-in fade-in-50 duration-500">
+        <CardHeader>
+          <div className="flex justify-between items-center mb-2">
+            <CardDescription>
+              Question {currentQuestionIndex + 1} of {activeQuestions.length}
+            </CardDescription>
+          </div>
+          <Progress value={progress} className="h-2" />
+          <CardTitle className="pt-4 text-xl font-headline">
+            {currentQuestion.question}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="pt-2">
+          <div className="space-y-3">
+            {currentQuestion.options.map((option) => (
+              <Button
+                key={option}
+                variant={selectedAnswer === option ? "default" : "outline"}
+                className={cn(
+                  "w-full justify-start h-auto py-3 text-left whitespace-normal",
+                  selectedAnswer === option && "bg-primary text-primary-foreground"
+                )}
+                onClick={() => setSelectedAnswer(option)}
+              >
+                {option}
+              </Button>
+            ))}
+          </div>
+        </CardContent>
+        <CardFooter className="flex justify-end mt-2">
+          <Button onClick={handleNextQuestion} size="lg" className="bg-accent hover:bg-accent/90 text-accent-foreground">
+            {currentQuestionIndex < activeQuestions.length - 1
+              ? "Next Question"
+              : "Finish Quiz"}
+            <ArrowRight />
+          </Button>
+        </CardFooter>
+      </Card>
+    </>
   );
 }
+
+    
