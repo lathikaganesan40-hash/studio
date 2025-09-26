@@ -29,7 +29,7 @@ import {
   XCircle,
   BrainCircuit,
   LoaderCircle,
-  Check,
+  Home,
 } from "lucide-react";
 import type { AdaptiveQuizDifficultyOutput } from "@/ai/flows/adaptive-quiz-difficulty";
 import { cn } from "@/lib/utils";
@@ -115,7 +115,7 @@ export function Quiz() {
         } else {
             setIsFinished(true);
         }
-    }, animationDelay);
+    }, isCorrect ? animationDelay : 500);
   };
 
   const resetQuizState = useCallback((keepWrongAnswers = false) => {
@@ -339,7 +339,7 @@ export function Quiz() {
             variant="default"
             size="lg"
           >
-            <RefreshCw />
+            <Home />
             Back to Home
           </Button>
         </CardFooter>
