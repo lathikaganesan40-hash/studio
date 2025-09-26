@@ -379,7 +379,15 @@ export function Quiz() {
             ))}
           </div>
         </CardContent>
-        <CardFooter className="flex justify-end mt-2">
+        <CardFooter className="flex justify-between mt-2">
+           <Button
+            onClick={handleRestart}
+            variant="outline"
+            size="lg"
+          >
+            <Home />
+            Back to Home
+          </Button>
           <Button onClick={handleNextQuestion} size="lg" className="bg-accent hover:bg-accent/90 text-accent-foreground">
             {currentQuestionIndex < activeQuestions.length - 1
               ? "Next Question"
