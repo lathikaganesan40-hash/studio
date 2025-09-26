@@ -83,25 +83,26 @@ export function Quiz() {
     }
 
     const isCorrect = selectedAnswer === currentQuestion.correctAnswer;
+    let animationDelay = 500;
 
     if (isCorrect) {
       setShowCorrectAnimation(true);
-      setTimeout(() => setShowCorrectAnimation(false), 2000); // Hide after 2 seconds
+      animationDelay = 2000;
+      setTimeout(() => setShowCorrectAnimation(false), animationDelay);
     } else {
       toast({
         title: (
-           <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2">
             <XCircle className="text-red-500" />
-            <span className="font-bold text-red-500">Try Again!</span>
+            <span className="font-bold">Incorrect</span>
           </div>
         ) as any,
-        description: "That was not the correct answer.",
+        description: `The correct answer was: ${currentQuestion.correctAnswer}`,
         variant: "destructive",
         duration: 2000,
       });
-      return; // Stop incorrect answers from advancing
     }
-
+    
     setUserAnswers((prev) => [
       ...prev,
       { questionId: currentQuestion.id, answer: selectedAnswer, isCorrect },
@@ -114,17 +115,35 @@ export function Quiz() {
         } else {
             setIsFinished(true);
         }
-    }, 500); // Delay moving to next question to allow animation/toast to be seen
+    }, animationDelay);
   };
 
-  const resetQuizState = useCallback(() => {
+  const resetQuizState = useCallback((keepWrongAnswers = false) => {
+    if (keepWrongAnswers) {
+      const wrongAnswers = userAnswers.filter(ua => !ua.isCorrect);
+      const wrongQuestionIds = new Set(wrongAnswers.map(wa => wa.questionId));
+      const allQuestionsFromAllSets = questionSets.flatMap(set => set.questions);
+      const questionsToReattend = allQuestionsFromAllSets.filter(q => wrongQuestionIds.has(q.id));
+
+      if (questionsToReattend.length > 0) {
+        setActiveQuestions(questionsToReattend);
+      } else {
+         toast({
+          title: "No incorrect answers!",
+          description: "You answered all questions correctly.",
+        });
+        return false;
+      }
+    }
+
     setCurrentQuestionIndex(0);
     setSelectedAnswer(null);
     setUserAnswers([]);
     setIsFinished(false);
     setSuggestedDifficulty(null);
     setIsLoadingDifficulty(false);
-  }, []);
+    return true;
+  }, [userAnswers, toast]);
 
   const handleStartQuiz = () => {
     resetQuizState();
@@ -136,20 +155,8 @@ export function Quiz() {
   };
   
   const handleReattendWrong = () => {
-    const wrongAnswers = userAnswers.filter(ua => !ua.isCorrect);
-    const wrongQuestionIds = new Set(wrongAnswers.map(wa => wa.questionId));
-    const allQuestionsFromAllSets = questionSets.flatMap(set => set.questions);
-    const questionsToReattend = allQuestionsFromAllSets.filter(q => wrongQuestionIds.has(q.id));
-
-    if (questionsToReattend.length > 0) {
-      resetQuizState();
-      setActiveQuestions(questionsToReattend);
+    if(resetQuizState(true)) {
       setIsStarted(true);
-    } else {
-      toast({
-        title: "No incorrect answers!",
-        description: "You answered all questions correctly.",
-      });
     }
   };
 
@@ -221,6 +228,7 @@ export function Quiz() {
 
 
   if (isFinished) {
+    const wrongAnswersExist = score < activeQuestions.length;
     return (
       <Card className="w-full animate-in fade-in-50 duration-500">
         <CardHeader className="text-center">
@@ -320,7 +328,7 @@ export function Quiz() {
             className="w-full"
             variant="outline"
             size="lg"
-            disabled={score === activeQuestions.length}
+            disabled={!wrongAnswersExist}
           >
             <RefreshCw />
             Re-attend Wrong Answers
@@ -383,5 +391,3 @@ export function Quiz() {
     </>
   );
 }
-
-    
