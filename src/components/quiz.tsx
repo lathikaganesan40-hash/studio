@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect, useCallback } from "react";
-import { questions, type Question } from "@/lib/questions";
+import { questionSets, type Question } from "@/lib/questions";
 import { getSuggestedDifficulty } from "@/app/actions";
 import {
   Card,
@@ -15,6 +15,13 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   ArrowRight,
   RefreshCw,
   CheckCircle2,
@@ -25,6 +32,7 @@ import {
 import type { AdaptiveQuizDifficultyOutput } from "@/ai/flows/adaptive-quiz-difficulty";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
+import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 
 type UserAnswer = {
   questionId: number;
@@ -33,26 +41,31 @@ type UserAnswer = {
 };
 
 export function Quiz() {
+  const [selectedSetId, setSelectedSetId] = useState(questionSets[0].id);
+  const [activeQuestions, setActiveQuestions] = useState<Question[]>(
+    questionSets[0].questions
+  );
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
   const [userAnswers, setUserAnswers] = useState<UserAnswer[]>([]);
   const [isFinished, setIsFinished] = useState(false);
+  const [isStarted, setIsStarted] = useState(false);
   const [suggestedDifficulty, setSuggestedDifficulty] =
     useState<AdaptiveQuizDifficultyOutput | null>(null);
   const [isLoadingDifficulty, setIsLoadingDifficulty] = useState(false);
   const { toast } = useToast();
 
   const currentQuestion = useMemo(
-    () => questions[currentQuestionIndex],
-    [currentQuestionIndex]
+    () => activeQuestions[currentQuestionIndex],
+    [activeQuestions, currentQuestionIndex]
   );
   const score = useMemo(
     () => userAnswers.filter((a) => a.isCorrect).length,
     [userAnswers]
   );
   const progress = useMemo(
-    () => ((currentQuestionIndex + 1) / questions.length) * 100,
-    [currentQuestionIndex]
+    () => ((currentQuestionIndex + 1) / activeQuestions.length) * 100,
+    [currentQuestionIndex, activeQuestions.length]
   );
 
   const handleNextQuestion = () => {
@@ -72,38 +85,115 @@ export function Quiz() {
     ]);
     setSelectedAnswer(null);
 
-    if (currentQuestionIndex < questions.length - 1) {
+    if (currentQuestionIndex < activeQuestions.length - 1) {
       setCurrentQuestionIndex((prev) => prev + 1);
     } else {
       setIsFinished(true);
     }
   };
 
-  const handleRestart = () => {
+  const resetQuizState = useCallback(() => {
     setCurrentQuestionIndex(0);
     setSelectedAnswer(null);
     setUserAnswers([]);
     setIsFinished(false);
     setSuggestedDifficulty(null);
     setIsLoadingDifficulty(false);
+  }, []);
+
+  const handleStartQuiz = () => {
+    resetQuizState();
+    const selectedSet = questionSets.find((set) => set.id === selectedSetId);
+    if (selectedSet) {
+      setActiveQuestions(selectedSet.questions);
+    }
+    setIsStarted(true);
+  };
+  
+  const handleReattendWrong = () => {
+    const wrongAnswers = userAnswers.filter(ua => !ua.isCorrect);
+    const wrongQuestionIds = new Set(wrongAnswers.map(wa => wa.questionId));
+    const allQuestionsFromAllSets = questionSets.flatMap(set => set.questions);
+    const questionsToReattend = allQuestionsFromAllSets.filter(q => wrongQuestionIds.has(q.id));
+
+    if (questionsToReattend.length > 0) {
+      resetQuizState();
+      setActiveQuestions(questionsToReattend);
+      setIsStarted(true);
+    } else {
+      toast({
+        title: "No incorrect answers!",
+        description: "You answered all questions correctly.",
+      });
+    }
+  };
+
+  const handleRestart = () => {
+    resetQuizState();
+    setIsStarted(false);
   };
 
   const fetchDifficulty = useCallback(async () => {
+    if (userAnswers.length === 0) return;
     setIsLoadingDifficulty(true);
     const finalScore = userAnswers.filter((a) => a.isCorrect).length;
     const result = await getSuggestedDifficulty({
       score: finalScore,
-      totalQuestions: questions.length,
+      totalQuestions: activeQuestions.length,
     });
     setSuggestedDifficulty(result);
     setIsLoadingDifficulty(false);
-  }, [userAnswers]);
+  }, [userAnswers, activeQuestions.length]);
 
   useEffect(() => {
     if (isFinished) {
       fetchDifficulty();
     }
   }, [isFinished, fetchDifficulty]);
+  
+  const chartData = useMemo(() => {
+    if (!isFinished) return [];
+    const correct = score;
+    const incorrect = activeQuestions.length - score;
+    return [
+      { name: 'Correct', value: correct, color: '#22C55E' },
+      { name: 'Incorrect', value: incorrect, color: '#EF4444' },
+    ];
+  }, [isFinished, score, activeQuestions.length]);
+
+
+  if (!isStarted) {
+    return (
+       <Card className="w-full animate-in fade-in-50 duration-500">
+        <CardHeader>
+          <CardTitle className="text-2xl font-headline">Select a Question Set</CardTitle>
+          <CardDescription>
+            Choose a set of questions to begin your quiz.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Select value={selectedSetId} onValueChange={setSelectedSetId}>
+            <SelectTrigger className="w-full">
+              <SelectValue placeholder="Select a set" />
+            </SelectTrigger>
+            <SelectContent>
+              {questionSets.map((set) => (
+                <SelectItem key={set.id} value={set.id}>
+                  {set.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </CardContent>
+        <CardFooter>
+          <Button onClick={handleStartQuiz} className="w-full" size="lg">
+            Start Quiz
+          </Button>
+        </CardFooter>
+      </Card>
+    );
+  }
+
 
   if (isFinished) {
     return (
@@ -111,14 +201,37 @@ export function Quiz() {
         <CardHeader className="text-center">
           <CardTitle className="text-3xl font-headline">Quiz Completed!</CardTitle>
           <CardDescription className="text-lg">
-            You scored {score} out of {questions.length}.
+            You scored {score} out of {activeQuestions.length}.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          <div className="space-y-4">
+          <div className="h-48">
+              <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                      <Pie
+                        data={chartData}
+                        cx="50%"
+                        cy="50%"
+                        labelLine={false}
+                        outerRadius={80}
+                        fill="#8884d8"
+                        dataKey="value"
+                        label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                      >
+                          {chartData.map((entry, index) => (
+                              <Cell key={`cell-${index}`} fill={entry.color} />
+                          ))}
+                      </Pie>
+                      <Tooltip formatter={(value) => `${value} questions`} />
+                  </PieChart>
+              </ResponsiveContainer>
+          </div>
+          <div className="space-y-4 max-h-60 overflow-y-auto pr-2">
             <h3 className="font-semibold text-lg">Your Results:</h3>
-            {questions.map((q, index) => {
-              const userAnswer = userAnswers[index];
+            {activeQuestions.map((q) => {
+              const userAnswer = userAnswers.find(a => a.questionId === q.id);
+              if (!userAnswer) return null;
+              
               return (
                 <div key={q.id} className="text-sm p-3 border rounded-md">
                   <p className="font-medium">{q.question}</p>
@@ -176,7 +289,17 @@ export function Quiz() {
             )}
           </div>
         </CardContent>
-        <CardFooter>
+        <CardFooter className="flex-col sm:flex-row gap-2">
+           <Button
+            onClick={handleReattendWrong}
+            className="w-full"
+            variant="outline"
+            size="lg"
+            disabled={score === activeQuestions.length}
+          >
+            <RefreshCw />
+            Re-attend Wrong Answers
+          </Button>
           <Button
             onClick={handleRestart}
             className="w-full"
@@ -184,7 +307,7 @@ export function Quiz() {
             size="lg"
           >
             <RefreshCw />
-            Restart Quiz
+            Back to Home
           </Button>
         </CardFooter>
       </Card>
@@ -192,11 +315,11 @@ export function Quiz() {
   }
 
   return (
-    <Card key={currentQuestionIndex} className="w-full animate-in fade-in-50 duration-500">
+    <Card key={currentQuestion.id} className="w-full animate-in fade-in-50 duration-500">
       <CardHeader>
         <div className="flex justify-between items-center mb-2">
           <CardDescription>
-            Question {currentQuestionIndex + 1} of {questions.length}
+            Question {currentQuestionIndex + 1} of {activeQuestions.length}
           </CardDescription>
         </div>
         <Progress value={progress} className="h-2" />
@@ -212,13 +335,7 @@ export function Quiz() {
               variant={selectedAnswer === option ? "default" : "outline"}
               className={cn(
                 "w-full justify-start h-auto py-3 text-left whitespace-normal",
-                selectedAnswer === option && "bg-primary text-primary-foreground",
-                selectedAnswer !== null &&
-                  option === currentQuestion.correctAnswer &&
-                  "bg-green-100 border-green-400 text-green-800 hover:bg-green-200",
-                selectedAnswer === option &&
-                  option !== currentQuestion.correctAnswer &&
-                  "bg-red-100 border-red-400 text-red-800 hover:bg-red-200"
+                selectedAnswer === option && "bg-primary text-primary-foreground"
               )}
               onClick={() => setSelectedAnswer(option)}
             >
@@ -229,7 +346,7 @@ export function Quiz() {
       </CardContent>
       <CardFooter className="flex justify-end mt-2">
         <Button onClick={handleNextQuestion} size="lg" className="bg-accent hover:bg-accent/90 text-accent-foreground">
-          {currentQuestionIndex < questions.length - 1
+          {currentQuestionIndex < activeQuestions.length - 1
             ? "Next Question"
             : "Finish Quiz"}
           <ArrowRight />
